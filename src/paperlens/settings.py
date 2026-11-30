@@ -12,6 +12,7 @@ Usage:
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -48,6 +49,7 @@ class Settings(BaseSettings):
         default=Path("./data/processed/embedding_checkpoint.jsonl")
     )
     embedding_model: str = "BAAI/bge-large-en-v1.5"
+    embedding_device: Literal["cpu", "cuda"] = "cpu"
     reranker_model: str = "BAAI/bge-reranker-base"
     retrieval_top_k: int = 20
     rerank_top_k: int = 5
