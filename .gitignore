@@ -20,11 +20,7 @@ credentials.json
 .vscode/
 
 # ML / data
-# Reproducible evaluation corpus (tracked source for CI index rebuild)
-!data/
-data/raw/
-!data/processed/
-!data/processed/chunks.parquet
+data/
 data/chroma/
 data/extraction_dataset/
 data/*.pkl
@@ -55,6 +51,7 @@ plan/
 
 # Git directory placeholders — never commit .gitkeep files in editor outputs
 !**/.gitkeep
+data/processed/.gitkeep
 
 # Misc.
 docs/hardware_baseline.txt
