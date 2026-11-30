@@ -20,9 +20,11 @@ credentials.json
 .vscode/
 
 # ML / data
-data/
+# Reproducible evaluation corpus (tracked source for CI index rebuild)
+!data/
 data/raw/
-data/processed/
+!data/processed/
+!data/processed/chunks.parquet
 data/chroma/
 data/extraction_dataset/
 data/*.pkl
