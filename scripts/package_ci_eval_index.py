@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 from scripts.prepare_ci_eval_index import (  # noqa: E402
     load_manifest,
+    resolve_manifest_path,
     sha256_file,
     verify_manifest,
 )
@@ -299,14 +300,18 @@ def _package_versions() -> dict[str, str]:
     }
 
 
-def package_index(manifest_path: Path, output_path: Path) -> Path:
+def package_index(
+    manifest_path: Path,
+    output_path: Path,
+    chunks_path_override: Path | None = None,
+) -> Path:
     from src.paperlens.embedding.vector_store import VectorStore
     from src.paperlens.retrieval.bm25 import BM25Retriever
     from src.paperlens.settings import get_settings
 
     source_commit = _source_commit_sha()
     source_manifest = load_manifest(manifest_path)
-    verify_manifest(source_manifest)
+    verify_manifest(source_manifest, chunks_path_override)
 
     settings = get_settings()
     chroma_dir = settings.chroma_persist_dir
@@ -375,6 +380,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Pinned corpus and gold manifest",
     )
     parser.add_argument(
+        "--chunks-path",
+        type=Path,
+        help="Corpus parquet path; overrides chunks_path in the manifest.",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=ROOT / "dist/paperlens-ci-eval-index.tar.gz",
@@ -388,12 +398,15 @@ def main(argv: list[str] | None = None) -> int:
     manifest_path = args.manifest
     if not manifest_path.is_absolute():
         manifest_path = ROOT / manifest_path
+    chunks_path_override = (
+        resolve_manifest_path(args.chunks_path) if args.chunks_path is not None else None
+    )
     output_path = args.output
     if not output_path.is_absolute():
         output_path = ROOT / output_path
 
     try:
-        package_index(manifest_path, output_path)
+        package_index(manifest_path, output_path, chunks_path_override)
         print(f"CI index package created: {output_path}")
         print(f"SHA-256: {sha256_file(output_path)}")
         return 0

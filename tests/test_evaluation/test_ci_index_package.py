@@ -7,6 +7,7 @@ from scripts.package_ci_eval_index import (
     artifact_file_records,
     build_artifact_manifest,
     collect_index_entries,
+    parse_args,
     write_deterministic_archive,
 )
 
@@ -116,3 +117,14 @@ def test_archive_output_cannot_be_written_inside_chroma(tmp_path):
             collect_index_entries(chroma, bm25),
             {},
         )
+
+
+def test_package_cli_accepts_mounted_corpus_path():
+    args = parse_args(
+        [
+            "--chunks-path",
+            "/kaggle/input/paperlens-corpus/chunks.parquet",
+        ]
+    )
+
+    assert args.chunks_path.as_posix() == "/kaggle/input/paperlens-corpus/chunks.parquet"

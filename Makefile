@@ -199,13 +199,15 @@ test-extraction-inference:
 
 # ─── CI Evaluation (Phase 4.4) ──────────────────────────────────────────────
 
+CI_EVAL_CHUNKS_PATH ?= data/processed/chunks.parquet
+
 prepare-ci-eval-index:
 	@echo "-> Preparing reproducible Ragas CI indexes..."
-	LANGFUSE_ENABLED=false python scripts/prepare_ci_eval_index.py --ci
+	LANGFUSE_ENABLED=false python scripts/prepare_ci_eval_index.py --ci --chunks-path "$(CI_EVAL_CHUNKS_PATH)"
 
 package-ci-eval-index:
 	@echo "-> Packaging Chroma/BM25 indexes for Ragas CI..."
-	LANGFUSE_ENABLED=false python scripts/package_ci_eval_index.py
+	LANGFUSE_ENABLED=false python scripts/package_ci_eval_index.py --chunks-path "$(CI_EVAL_CHUNKS_PATH)"
 
 
 # ─── Development Server ───────────────────────────────────────────────────────────
@@ -289,8 +291,8 @@ help:
 	@echo "  make evaluate-extraction-dry  Dry run: evaluate first 10 examples only"
 	@echo "  make test-router                  Run router classification unit tests"
 	@echo "  make test-extraction-inference    Run extraction inference unit tests"
-	@echo "  make prepare-ci-eval-index  Rebuild and validate Chroma/BM25 for Ragas CI"
-	@echo "  make package-ci-eval-index  Package validated Chroma/BM25 for Kaggle dataset versioning"
+	@echo "  make prepare-ci-eval-index CI_EVAL_CHUNKS_PATH=<path>  Rebuild indexes from the manifest-verified corpus"
+	@echo "  make package-ci-eval-index CI_EVAL_CHUNKS_PATH=<path>  Package indexes built from the manifest-verified corpus"
 	@echo "  make run-backend		Start FastAPI dev server"
 	@echo "  make run-frontend		Start React dev server"
 	@echo "  make benchmark      		Run Ollama inference benchmarks (tokens/sec, TTFT, RAM)"

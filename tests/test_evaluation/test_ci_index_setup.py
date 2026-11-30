@@ -74,3 +74,45 @@ def test_verify_manifest_rejects_changed_hash(tmp_path):
         raise AssertionError("expected manifest mismatch")
     except RuntimeError as exc:
         assert "chunks SHA-256 mismatch" in str(exc)
+
+
+def test_verify_manifest_accepts_external_chunks_override(tmp_path):
+    chunks = tmp_path / "kaggle-input" / "chunks.parquet"
+    chunks.parent.mkdir()
+    chunks.write_bytes(b"private kaggle corpus")
+    gold = tmp_path / "gold.jsonl"
+    gold.write_bytes(b"gold")
+    manifest = {
+        "chunks_path": "data/processed/chunks.parquet",
+        "chunks_sha256": sha256_file(chunks),
+        "chunk_count": 17330,
+        "gold_path": str(gold),
+        "gold_sha256": sha256_file(gold),
+        "generation_row_count": 75,
+    }
+
+    chunks_path, gold_path = verify_manifest(manifest, chunks_path_override=chunks)
+
+    assert chunks_path == chunks.resolve()
+    assert gold_path == gold.resolve()
+
+
+def test_verify_manifest_checks_override_hash(tmp_path):
+    chunks = tmp_path / "mounted-chunks.parquet"
+    chunks.write_bytes(b"unexpected corpus")
+    gold = tmp_path / "gold.jsonl"
+    gold.write_bytes(b"gold")
+    manifest = {
+        "chunks_path": "data/processed/chunks.parquet",
+        "chunks_sha256": "0" * 64,
+        "chunk_count": 17330,
+        "gold_path": str(gold),
+        "gold_sha256": sha256_file(gold),
+        "generation_row_count": 75,
+    }
+
+    try:
+        verify_manifest(manifest, chunks_path_override=chunks)
+        raise AssertionError("expected external corpus hash mismatch")
+    except RuntimeError as exc:
+        assert "Corpus chunks SHA-256 mismatch" in str(exc)

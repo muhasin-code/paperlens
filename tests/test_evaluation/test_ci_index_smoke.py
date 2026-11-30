@@ -101,10 +101,19 @@ def test_cuda_smoke_rejects_unsafe_sample_sizes(tmp_path, limit):
 
 
 def test_cli_accepts_limited_dry_run():
-    args = prepare_ci_eval_index.parse_args(["--dry-run", "--limit", "100"])
+    args = prepare_ci_eval_index.parse_args(
+        [
+            "--dry-run",
+            "--limit",
+            "100",
+            "--chunks-path",
+            "/kaggle/input/paperlens-corpus/chunks.parquet",
+        ]
+    )
 
     assert args.dry_run is True
     assert args.limit == 100
+    assert args.chunks_path.as_posix() == "/kaggle/input/paperlens-corpus/chunks.parquet"
 
 
 def test_limit_without_dry_run_cannot_start_full_build(monkeypatch):

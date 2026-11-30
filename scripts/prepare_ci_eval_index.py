@@ -62,12 +62,24 @@ def load_manifest(path: Path) -> dict:
     return manifest
 
 
-def verify_manifest(manifest: dict) -> tuple[Path, Path]:
-    chunks_path = ROOT / manifest["chunks_path"]
-    gold_path = ROOT / manifest["gold_path"]
+def resolve_manifest_path(value: str | Path) -> Path:
+    path = Path(value)
+    if not path.is_absolute():
+        path = ROOT / path
+    return path.resolve()
+
+
+def verify_manifest(
+    manifest: dict,
+    chunks_path_override: Path | None = None,
+) -> tuple[Path, Path]:
+    chunks_path = resolve_manifest_path(
+        chunks_path_override if chunks_path_override is not None else manifest["chunks_path"]
+    )
+    gold_path = resolve_manifest_path(manifest["gold_path"])
 
     if not chunks_path.is_file():
-        raise RuntimeError(f"Tracked chunks file not found: {chunks_path}")
+        raise RuntimeError(f"Corpus chunks file not found: {chunks_path}")
     if not gold_path.is_file():
         raise RuntimeError(f"Gold dataset not found: {gold_path}")
 
@@ -75,7 +87,7 @@ def verify_manifest(manifest: dict) -> tuple[Path, Path]:
     gold_hash = sha256_file(gold_path)
 
     if chunks_hash != manifest["chunks_sha256"]:
-        raise RuntimeError("Tracked chunks SHA-256 mismatch")
+        raise RuntimeError("Corpus chunks SHA-256 mismatch")
     if gold_hash != manifest["gold_sha256"]:
         raise RuntimeError("Gold dataset SHA-256 mismatch")
 
@@ -164,9 +176,12 @@ def verify_gold_retrieval(
     print(f"Retrieved chunk IDs: {', '.join(sorted(retrieved_ids)[:10])}")
 
 
-def prepare_index(manifest_path: Path) -> int:
+def prepare_index(
+    manifest_path: Path,
+    chunks_path_override: Path | None = None,
+) -> int:
     manifest = load_manifest(manifest_path)
-    chunks_path, gold_path = verify_manifest(manifest)
+    chunks_path, gold_path = verify_manifest(manifest, chunks_path_override)
 
     frame = pd.read_parquet(chunks_path)
     if len(frame) != manifest["chunk_count"]:
@@ -189,8 +204,9 @@ def prepare_index(manifest_path: Path) -> int:
         raise RuntimeError("Gold dataset validation failed:\n" + "\n".join(errors))
 
     settings = get_settings()
-    if Path(settings.processed_chunks_path) != chunks_path:
+    if Path(settings.processed_chunks_path).resolve() != chunks_path:
         print(f"Using corpus path {chunks_path}; settings path is {settings.processed_chunks_path}")
+    settings = settings.model_copy(update={"processed_chunks_path": chunks_path})
 
     pipeline = EmbeddingPipeline(settings)
     embedding_stats = pipeline.run(rebuild=True)
@@ -289,6 +305,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=ROOT / "eval/ci_corpus_manifest.json",
     )
     parser.add_argument(
+        "--chunks-path",
+        type=Path,
+        help="Corpus parquet path; overrides chunks_path in the manifest.",
+    )
+    parser.add_argument(
         "--ci",
         action="store_true",
         help="Require CI-style clean index rebuilding.",
@@ -311,6 +332,9 @@ def main(argv: list[str] | None = None) -> int:
     manifest_path = args.manifest
     if not manifest_path.is_absolute():
         manifest_path = ROOT / manifest_path
+    chunks_path_override = (
+        resolve_manifest_path(args.chunks_path) if args.chunks_path is not None else None
+    )
 
     try:
         if args.limit is not None and not args.dry_run:
@@ -322,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.dry_run:
             manifest = load_manifest(manifest_path)
-            chunks_path, gold_path = verify_manifest(manifest)
+            chunks_path, gold_path = verify_manifest(manifest, chunks_path_override)
 
             frame = pd.read_parquet(chunks_path)
             chunk_count = len(frame)
@@ -355,7 +379,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.ci:
             print("CI mode: rebuilding Chroma and BM25 from tracked sources")
 
-        return prepare_index(manifest_path)
+        return prepare_index(manifest_path, chunks_path_override)
 
     except Exception as exc:
         print(f"CI index preparation failed: {type(exc).__name__}: {exc}", file=sys.stderr)
