@@ -1,7 +1,6 @@
 # PaperLens
 
-Status
-License
+[![CI](https://github.com/muhasin-code/paperlens/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/muhasin-code/paperlens/actions/workflows/ci.yml)
 
 Production-grade research intelligence over ML/AI arXiv papers — hybrid retrieval, fine-tuned structured extraction, Langfuse observability, and local Ragas evaluation.
 
@@ -88,13 +87,20 @@ Per-query soft nDCG@5 (0.5 credit for same-paper chunks) confirms: hybrid scores
 
 ### Files
 
-- `eval/gold_dataset.jsonl`: 75-row gold dataset; retrieval evaluation uses the 26 rows marked `retrieval` in `eval_sets` (10 chunk labels each), while generation evaluation uses all 75 rows. See [the dataset and Ragas baseline documentation](docs/evaluation/gold-dataset.md).
+- `eval/gold_dataset.jsonl`: 75-row gold dataset; retrieval evaluation uses the 26 rows marked `retrieval` in `eval_sets` (10 chunk labels each), while generation evaluation uses all 75 rows. See [the dataset and Ragas baseline documentation](docs/evaluation/gold-dataset.md) and [the CI evaluation gate guide](docs/evaluation/ci-gating.md).
 - `scripts/evaluate_retrieval.py`: Headless evaluation script (4 strategies, 7 metrics including soft nDCG)
 - `scripts/discover_relevant_chunks.py`: Semantic + BM25 discovery for gold set construction
 - `scripts/expand_gold_dataset.py`: Pool-depth-corrected label expansion (interleaved, top-50 pool)
 - `scripts/validate_gold_dataset.py`: Validates all chunk IDs exist in ChromaDB
 - `docs/evaluation/retrieval-metrics.md`: Full benchmark documentation with per-query soft nDCG breakdown
 - `eval/retrieval_benchmark_results.json`: Structured results for programmatic access
+
+### CI evaluation gate
+
+The CI badge above reports workflow status, not a Ragas score. CI runs lint and
+tests on pushes and pull requests; the API-backed Ragas faithfulness gate is
+available as a manual workflow run. See the [CI evaluation guide](docs/evaluation/ci-gating.md)
+for the threshold, secrets, and local commands.
 
 
 ## Quick Start

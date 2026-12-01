@@ -81,7 +81,12 @@ score checkpoints if a run is interrupted. Keep local answer and checkpoint
 files out of commits.
 
 The reported `retrieval_top_k` is 5. This run does not enforce the
-faithfulness threshold; CI gating is a later milestone.
+faithfulness threshold; it is the recorded local baseline.
+
+The live faithfulness gate is available as a manual GitHub Actions run
+(`CI` → `Run workflow`). Routine pushes and pull requests run lint and tests
+without calling the hosted LLM API. A manual gate run requires the repository's
+`KAGGLE_API_TOKEN` and `GROQ_API_KEY` secrets.
 
 ## Baseline
 
@@ -101,6 +106,6 @@ faithfulness result is not a usable aggregate: five row values are NaN
 finite. The arithmetic mean of those 70 finite values is 0.9736; it is
 provided for context and is not the 75-row mean reported in the JSON.
 
-Milestone 4.4 may add a CI gate against
-`settings.ragas_faithfulness_threshold` (0.75). No such gate is active in this
-milestone.
+The manual gate enforces a 0.75 faithfulness threshold and requires valid
+scores for all 75 rows. The committed baseline is evidence of a past local
+evaluation, not a result for the current commit.

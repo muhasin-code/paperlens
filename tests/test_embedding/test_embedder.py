@@ -55,9 +55,41 @@ def fake_model() -> MagicMock:
 def embedder(fake_model: MagicMock, request) -> EmbeddingModel:
     patcher = patch("src.paperlens.embedding.embedder.SentenceTransformer", return_value=fake_model)
     patcher.start()
-    e = EmbeddingModel(Settings(), batch_size=2)
+    e = EmbeddingModel(Settings(_env_file=None), batch_size=2)
     request.addfinalizer(patcher.stop)
     return e
+
+
+class TestEmbeddingDevice:
+    def test_defaults_to_cpu(self) -> None:
+        settings = Settings(_env_file=None)
+        assert settings.embedding_device == "cpu"
+
+    def test_can_be_configured_from_environment(self, monkeypatch) -> None:
+        monkeypatch.setenv("EMBEDDING_DEVICE", "cuda")
+        settings = Settings(_env_file=None)
+        assert settings.embedding_device == "cuda"
+
+    @pytest.mark.parametrize("device", ["cpu", "cuda"])
+    def test_passes_configured_device_to_sentence_transformers(self, device: str) -> None:
+        fake_model = MagicMock()
+        settings = Settings(_env_file=None, embedding_device=device)
+
+        with patch(
+            "src.paperlens.embedding.embedder.SentenceTransformer",
+            return_value=fake_model,
+        ) as sentence_transformer:
+            embedder = EmbeddingModel(settings)
+            embedder._get_model()
+
+        sentence_transformer.assert_called_once_with(
+            settings.embedding_model,
+            device=device,
+        )
+
+    def test_rejects_unsupported_device(self) -> None:
+        with pytest.raises(ValueError):
+            Settings(_env_file=None, embedding_device="tpu")
 
 
 class TestEmbedChunks:

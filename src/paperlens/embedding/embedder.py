@@ -5,7 +5,7 @@ Design decisions:
 - BAAI/bge-large-en-v1.5: 1024-dim, strong general-purpose English retriever.
 - Query prefix applied ONLY to queries (BGE training convention).
 - Embeddings normalized to unit length so dot-product == cosine similarity.
-- CPU-only by default; batch encoding with tqdm progress.
+- CPU by default; the configured device is passed to sentence-transformers.
 """
 
 import logging
@@ -31,7 +31,7 @@ class EmbeddingModel:
     def __init__(self, settings: Settings, batch_size: int = DEFAULT_BATCH_SIZE) -> None:
         self.model_name = settings.embedding_model
         self.batch_size = batch_size
-        self.device = "cpu"  # CPU-only box; override via settings if GPU available
+        self.device = settings.embedding_device
         self._model: SentenceTransformer | None = None  # Lazy-loaded
         self.dimension: int | None = None
         self.logger = logger

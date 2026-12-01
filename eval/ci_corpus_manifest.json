@@ -1,0 +1,9 @@
+{
+  "manifest_version": "4.4.0",
+  "chunks_path": "data/processed/chunks.parquet",
+  "chunks_sha256": "e95aa95d761492e8a9b5a541006f427d3b97a0424fe08be533c5d7a4614548b6",
+  "chunk_count": 17330,
+  "gold_path": "eval/gold_dataset.jsonl",
+  "gold_sha256": "bf2cb0c55e6f9c267e6434e0055523411e38e9ff6269eb199567bea9b41cee87",
+  "generation_row_count": 75
+}

@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches:
@@ -10,6 +13,7 @@ on:
     pull_request:
       branches:
         - main
+    workflow_dispatch:
 
 jobs:
   lint-and-test:
@@ -47,6 +51,50 @@ jobs:
         run: |
           ruff format --check src/ tests/
 
+      - name: Explain private evaluation skip on fork pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: echo "Skipping private index restore and live Ragas evaluation; repository secrets are unavailable to fork pull requests."
+
+      - name: Restore private CI evaluation indexes
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          python -m pip install --disable-pip-version-check kaggle six
+          mkdir -p "$RUNNER_TEMP/ci-eval-index"
+          kaggle datasets download \
+            muhammedmuhasink/paperlens-ci-eval-index/1 \
+            --path "$RUNNER_TEMP/ci-eval-index" \
+            --unzip
+          python scripts/restore_ci_eval_index.py \
+            --source-dir "$RUNNER_TEMP/ci-eval-index"
+
       - name: Run tests
         run: |
           pytest tests/ -v
+
+      - name: Run strict Ragas faithfulness gate
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          LANGFUSE_ENABLED: "false"
+          LLM_PROVIDER: openai_compat
+          LLM_API_BASE_URL: https://api.groq.com/openai/v1
+          LLM_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          LLM_MODEL: openai/gpt-oss-120b
+          LLM_FALLBACK_MODEL: openai/gpt-oss-20b
+          RAGAS_JUDGE_MODEL: openai/gpt-oss-20b
+          RAGAS_JUDGE_BASE_URL: https://api.groq.com/openai/v1
+          RAGAS_JUDGE_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          RAGAS_FAITHFULNESS_THRESHOLD: "0.75"
+        run: |
+          python scripts/evaluate_ragas.py \
+            --top-k 5 \
+            --fail-under "$RAGAS_FAITHFULNESS_THRESHOLD"
+
+      - name: Upload Ragas CI result
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ragas-ci-result
+          path: eval/ragas_ci_result.json
+          if-no-files-found: ignore
