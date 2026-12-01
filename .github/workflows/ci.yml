@@ -61,8 +61,7 @@ jobs:
       - name: Restore private CI evaluation indexes
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
-          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
           python -m pip install --disable-pip-version-check kaggle six
           mkdir -p "$RUNNER_TEMP/ci-eval-index"
