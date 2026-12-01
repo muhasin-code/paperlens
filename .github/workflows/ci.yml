@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches:
@@ -50,3 +53,24 @@ jobs:
       - name: Run tests
         run: |
           pytest tests/ -v
+
+      - name: Explain private index restore on fork pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: echo "Skipping private Kaggle index restore; repository secrets are unavailable to fork pull requests."
+
+      - name: Restore private CI evaluation indexes
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          python -m pip install --disable-pip-version-check kaggle
+          mkdir -p "$RUNNER_TEMP/ci-eval-index"
+          kaggle datasets download \
+            muhammedmuhasink/paperlens-ci-eval-index/1 \
+            --file paperlens-ci-eval-index.tar.gz \
+            --path "$RUNNER_TEMP/ci-eval-index" \
+            --unzip
+          python scripts/restore_ci_eval_index.py \
+            --archive "$RUNNER_TEMP/ci-eval-index/paperlens-ci-eval-index.tar.gz" \
+            --expected-sha256 dea587b0357f41a0942227445c704fdd243ee56008e92041f3d9ec8fcd417557
