@@ -50,10 +50,6 @@ jobs:
         run: |
           ruff format --check src/ tests/
 
-      - name: Run tests
-        run: |
-          pytest tests/ -v
-
       - name: Explain private index restore on fork pull requests
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         run: echo "Skipping private Kaggle index restore; repository secrets are unavailable to fork pull requests."
@@ -71,3 +67,7 @@ jobs:
             --unzip
           python scripts/restore_ci_eval_index.py \
             --source-dir "$RUNNER_TEMP/ci-eval-index"
+
+      - name: Run tests
+        run: |
+          pytest tests/ -v
