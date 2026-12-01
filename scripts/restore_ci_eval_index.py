@@ -21,6 +21,7 @@ DEFAULT_SOURCE_MANIFEST = ROOT / "eval/ci_corpus_manifest.json"
 DEFAULT_CHROMA_DIR = ROOT / "data/chroma"
 DEFAULT_BM25_PATH = ROOT / "data/bm25_index.pkl"
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+sys.path.insert(0, str(ROOT))
 
 
 def sha256_file(path: Path) -> str:
