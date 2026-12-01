@@ -67,9 +67,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ci-eval-index"
           kaggle datasets download \
             muhammedmuhasink/paperlens-ci-eval-index/1 \
-            --file paperlens-ci-eval-index.tar.gz \
             --path "$RUNNER_TEMP/ci-eval-index" \
             --unzip
           python scripts/restore_ci_eval_index.py \
-            --archive "$RUNNER_TEMP/ci-eval-index/paperlens-ci-eval-index.tar.gz" \
-            --expected-sha256 dea587b0357f41a0942227445c704fdd243ee56008e92041f3d9ec8fcd417557
+            --source-dir "$RUNNER_TEMP/ci-eval-index"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify and restore the pinned Chroma/BM25 CI evaluation index archive."""
+"""Verify and restore the pinned Chroma/BM25 CI evaluation index."""
 
 from __future__ import annotations
 
@@ -12,11 +12,11 @@ import shutil
 import sys
 import tarfile
 import tempfile
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, BinaryIO
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_ARCHIVE = ROOT / "dist/paperlens-ci-eval-index.tar.gz"
 DEFAULT_SOURCE_MANIFEST = ROOT / "eval/ci_corpus_manifest.json"
 DEFAULT_CHROMA_DIR = ROOT / "data/chroma"
 DEFAULT_BM25_PATH = ROOT / "data/bm25_index.pkl"
@@ -56,8 +56,8 @@ def _safe_member_path(name: str) -> PurePosixPath:
 def _validate_manifest(
     artifact_manifest: dict[str, Any],
     source_manifest: dict[str, Any],
-    files: dict[str, tarfile.TarInfo],
-    archive: tarfile.TarFile,
+    actual_files: set[str],
+    open_file: Callable[[str], BinaryIO],
 ) -> None:
     if artifact_manifest.get("artifact_format_version") != 1:
         raise RuntimeError("Unsupported CI index artifact format")
@@ -114,15 +114,11 @@ def _validate_manifest(
     ):
         raise RuntimeError("Artifact must contain Chroma files and a BM25 index")
 
-    actual_files = set(files) - {"artifact_manifest.json"}
-    if actual_files != set(expected_records):
+    if actual_files != {*expected_records, "artifact_manifest.json"}:
         raise RuntimeError("Artifact contents do not match the file records")
 
     for name, record in expected_records.items():
-        member = files[name]
-        stream = archive.extractfile(member)
-        if stream is None:
-            raise RuntimeError(f"Unable to read artifact file: {name}")
+        stream = open_file(name)
         digest = hashlib.sha256()
         size = 0
         with stream:
@@ -153,6 +149,64 @@ def _validate_manifest(
         or bm25.get("sha256") != bm25_record["sha256"]
     ):
         raise RuntimeError("BM25 metadata does not match artifact file")
+
+
+def _validate_archive(
+    archive: tarfile.TarFile,
+    source_manifest: dict[str, Any],
+) -> tuple[dict[str, tarfile.TarInfo], dict[str, tarfile.TarInfo]]:
+    files, directories = _validated_members(archive)
+    artifact_manifest = _read_json_member(archive, files["artifact_manifest.json"])
+
+    def open_file(name: str) -> BinaryIO:
+        stream = archive.extractfile(files[name])
+        if stream is None:
+            raise RuntimeError(f"Unable to read artifact file: {name}")
+        return stream
+
+    _validate_manifest(artifact_manifest, source_manifest, set(files), open_file)
+    return files, directories
+
+
+def _validate_dataset_directory(
+    source_dir: Path,
+    source_manifest: dict[str, Any],
+) -> dict[str, Path]:
+    if source_dir.is_symlink() or not source_dir.is_dir():
+        raise RuntimeError(f"Kaggle dataset directory not found or is a symlink: {source_dir}")
+    manifest_path = source_dir / "artifact_manifest.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise RuntimeError(f"Artifact manifest not found or is a symlink: {manifest_path}")
+
+    files: dict[str, Path] = {}
+    for path in source_dir.rglob("*"):
+        if path.is_symlink():
+            raise RuntimeError(f"Kaggle dataset contains a symlink: {path}")
+        relative = path.relative_to(source_dir).as_posix()
+        _safe_member_path(relative)
+        if path.is_dir():
+            if relative != "chroma" and not relative.startswith("chroma/"):
+                raise RuntimeError(f"Unexpected directory in Kaggle dataset: {relative}")
+        elif path.is_file():
+            files[relative] = path
+        else:
+            raise RuntimeError(f"Unsupported Kaggle dataset entry: {relative}")
+
+    try:
+        artifact_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Artifact manifest is not valid JSON") from exc
+    if not isinstance(artifact_manifest, dict):
+        raise RuntimeError("Artifact manifest must be a JSON object")
+
+    def open_file(name: str) -> BinaryIO:
+        try:
+            return files[name].open("rb")
+        except KeyError as exc:
+            raise RuntimeError(f"Artifact file is missing: {name}") from exc
+
+    _validate_manifest(artifact_manifest, source_manifest, set(files), open_file)
+    return files
 
 
 def _tree_sha256(records: list[dict[str, Any]]) -> str:
@@ -248,9 +302,7 @@ def restore_index(
     chroma_dir.parent.mkdir(parents=True, exist_ok=True)
 
     with tarfile.open(archive_path, mode="r:gz") as archive:
-        files, directories = _validated_members(archive)
-        artifact_manifest = _read_json_member(archive, files["artifact_manifest.json"])
-        _validate_manifest(artifact_manifest, source_manifest, files, archive)
+        files, directories = _validate_archive(archive, source_manifest)
 
         with tempfile.TemporaryDirectory(
             prefix=".ci-eval-index-",
@@ -260,6 +312,48 @@ def restore_index(
             _extract_validated(archive, files, directories, staging_dir)
             os.replace(staging_dir / "chroma", chroma_dir)
             os.replace(staging_dir / "bm25_index.pkl", bm25_path)
+
+
+def restore_dataset_directory(
+    source_dir: Path,
+    source_manifest_path: Path,
+    chroma_dir: Path,
+    bm25_path: Path,
+) -> None:
+    try:
+        source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            f"Unable to load source corpus manifest: {source_manifest_path}"
+        ) from exc
+    if not isinstance(source_manifest, dict):
+        raise RuntimeError("Source corpus manifest must be a JSON object")
+
+    files = _validate_dataset_directory(source_dir, source_manifest)
+    if chroma_dir.exists() or chroma_dir.is_symlink():
+        raise RuntimeError(f"Refusing to overwrite existing Chroma index: {chroma_dir}")
+    if bm25_path.exists() or bm25_path.is_symlink():
+        raise RuntimeError(f"Refusing to overwrite existing BM25 index: {bm25_path}")
+    if chroma_dir.parent.resolve() != bm25_path.parent.resolve():
+        raise RuntimeError("Chroma and BM25 indexes must share a parent directory")
+    chroma_dir.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(
+        prefix=".ci-eval-index-",
+        dir=chroma_dir.parent,
+    ) as temp_dir:
+        staging_dir = Path(temp_dir)
+        staged_chroma = staging_dir / "chroma"
+        staged_chroma.mkdir()
+        for name, source in files.items():
+            if name in {"artifact_manifest.json", "bm25_index.pkl"}:
+                continue
+            destination = staging_dir / Path(*PurePosixPath(name).parts)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+        os.replace(staged_chroma, chroma_dir)
+        shutil.copyfile(files["bm25_index.pkl"], staging_dir / "bm25_index.pkl")
+        os.replace(staging_dir / "bm25_index.pkl", bm25_path)
 
 
 def validate_restored_index(source_manifest_path: Path, chroma_dir: Path, bm25_path: Path) -> int:
@@ -292,9 +386,11 @@ def validate_restored_index(source_manifest_path: Path, chroma_dir: Path, bm25_p
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Restore a verified CI evaluation index archive")
-    parser.add_argument("--archive", type=Path, default=DEFAULT_ARCHIVE)
-    parser.add_argument("--expected-sha256", required=True)
+    parser = argparse.ArgumentParser(description="Restore a verified CI evaluation index")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--archive", type=Path)
+    source.add_argument("--source-dir", type=Path)
+    parser.add_argument("--expected-sha256")
     parser.add_argument("--source-manifest", type=Path, default=DEFAULT_SOURCE_MANIFEST)
     parser.add_argument("--chroma-dir", type=Path, default=DEFAULT_CHROMA_DIR)
     parser.add_argument("--bm25-path", type=Path, default=DEFAULT_BM25_PATH)
@@ -304,13 +400,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
-        restore_index(
-            args.archive,
-            args.expected_sha256,
-            args.source_manifest,
-            args.chroma_dir,
-            args.bm25_path,
-        )
+        if args.source_dir is not None:
+            restore_dataset_directory(
+                args.source_dir,
+                args.source_manifest,
+                args.chroma_dir,
+                args.bm25_path,
+            )
+        else:
+            if args.expected_sha256 is None:
+                raise RuntimeError("--expected-sha256 is required with --archive")
+            restore_index(
+                args.archive,
+                args.expected_sha256,
+                args.source_manifest,
+                args.chroma_dir,
+                args.bm25_path,
+            )
         chunk_count = validate_restored_index(
             args.source_manifest,
             args.chroma_dir,
@@ -318,7 +424,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"CI index restored: {args.chroma_dir} and {args.bm25_path}")
         print(f"Validated {chunk_count} Chroma and BM25 chunks")
-        print(f"SHA-256: {sha256_file(args.archive)}")
+        if args.archive is not None:
+            print(f"SHA-256: {sha256_file(args.archive)}")
         return 0
     except (ImportError, OSError, RuntimeError, tarfile.TarError, json.JSONDecodeError) as exc:
         print(f"CI index restore failed: {type(exc).__name__}: {exc}", file=sys.stderr)

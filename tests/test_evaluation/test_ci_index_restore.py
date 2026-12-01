@@ -4,7 +4,7 @@ import json
 import tarfile
 
 import pytest
-from scripts.restore_ci_eval_index import restore_index
+from scripts.restore_ci_eval_index import restore_dataset_directory, restore_index
 
 
 def _create_archive(tmp_path, source_manifest_path):
@@ -126,6 +126,56 @@ def test_restore_rejects_unsafe_archive_paths(tmp_path):
         restore_index(
             archive_path,
             hashlib.sha256(archive_path.read_bytes()).hexdigest(),
+            manifest_path,
+            tmp_path / "data" / "chroma",
+            tmp_path / "data" / "bm25_index.pkl",
+        )
+
+
+def test_restore_from_kaggle_extracted_dataset_files(tmp_path):
+    manifest_path = _source_manifest(tmp_path)
+    archive_path = _create_archive(tmp_path, manifest_path)
+    source_dir = tmp_path / "downloaded-dataset"
+    source_dir.mkdir()
+    with tarfile.open(archive_path, "r:gz") as archive:
+        for member in archive.getmembers():
+            if member.isdir():
+                (source_dir / member.name).mkdir(parents=True, exist_ok=True)
+            elif member.isfile():
+                destination = source_dir / member.name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                stream = archive.extractfile(member)
+                assert stream is not None
+                destination.write_bytes(stream.read())
+
+    chroma_dir = tmp_path / "data" / "chroma"
+    bm25_path = tmp_path / "data" / "bm25_index.pkl"
+    restore_dataset_directory(source_dir, manifest_path, chroma_dir, bm25_path)
+
+    assert (chroma_dir / "chroma.sqlite3").read_bytes() == b"chroma-data"
+    assert bm25_path.read_bytes() == b"bm25-data"
+
+
+def test_restore_directory_rejects_modified_file(tmp_path):
+    manifest_path = _source_manifest(tmp_path)
+    archive_path = _create_archive(tmp_path, manifest_path)
+    source_dir = tmp_path / "downloaded-dataset"
+    source_dir.mkdir()
+    with tarfile.open(archive_path, "r:gz") as archive:
+        for member in archive.getmembers():
+            if member.isdir():
+                (source_dir / member.name).mkdir(parents=True, exist_ok=True)
+            elif member.isfile():
+                destination = source_dir / member.name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                stream = archive.extractfile(member)
+                assert stream is not None
+                destination.write_bytes(stream.read())
+    (source_dir / "bm25_index.pkl").write_bytes(b"tampered")
+
+    with pytest.raises(RuntimeError, match="integrity check failed"):
+        restore_dataset_directory(
+            source_dir,
             manifest_path,
             tmp_path / "data" / "chroma",
             tmp_path / "data" / "bm25_index.pkl",
