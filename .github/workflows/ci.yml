@@ -64,7 +64,7 @@ jobs:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
         run: |
-          python -m pip install --disable-pip-version-check kaggle
+          python -m pip install --disable-pip-version-check kaggle six
           mkdir -p "$RUNNER_TEMP/ci-eval-index"
           kaggle datasets download \
             muhammedmuhasink/paperlens-ci-eval-index/1 \
