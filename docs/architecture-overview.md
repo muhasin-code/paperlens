@@ -71,8 +71,9 @@ instrumentation (Phase 4) for tracing.
 
 Generation gold and a local Ragas baseline are documented in
 `docs/evaluation/gold-dataset.md`. The same JSONL file still holds the
-Milestone 2.5 retrieval labels. GitHub Actions does not run Ragas yet.
-Failing the build when faithfulness drops below 0.75 is Milestone 4.4.
+Milestone 2.5 retrieval labels. GitHub Actions runs lint and tests on pushes
+and pull requests; the live Ragas faithfulness gate is available as a manual
+workflow dispatch to avoid spending hosted-LLM quota on every change.
 
 ---
 
